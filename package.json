@@ -2,6 +2,7 @@
   "name": "pan-african-legal-archives",
   "private": true,
   "scripts": {
-    "start": "sh toolforge-start.sh"
+    "start": "sh toolforge-start.sh",
+    "build": "cd client && npm ci && npm run build"
   }
 }
