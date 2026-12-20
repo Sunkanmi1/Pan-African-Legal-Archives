@@ -414,3 +414,236 @@ def test_trending_uses_popularity_and_full_collection(monkeypatch):
     assert ranked.json()[0]["case_id"] == "Q2"
 
 
+def test_order_document_page_titles_sorts_numerically_and_deduplicates():
+    raw_titles = [
+        "Page:Sample Judgment.pdf/1",
+        "Page:Sample Judgment.pdf/10",
+        "Page:Sample Judgment.pdf/3",
+        "Page:Sample_Judgment.pdf/2",
+        "Page:Sample Judgment.pdf/2",
+        "Page:Sample Judgment.pdf/11",
+        "Page:Sample Judgment.pdf/9",
+        "Page:Sample Judgment.pdf/4",
+        "Page:Sample Judgment.pdf/02",
+        "Page:Other Judgment.pdf/1",
+        "Page:Sample Judgment.pdf/cover",
+        "Page:Sample Judgment.pdf/2/sandbox",
+        "Sample Judgment.pdf/5",
+    ]
+
+    ordered = WikisourceService._order_document_page_titles(raw_titles, "Sample_Judgment.pdf")
+
+    assert ordered == [
+        "Page:Sample Judgment.pdf/1",
+        "Page:Sample Judgment.pdf/2",
+        "Page:Sample Judgment.pdf/3",
+        "Page:Sample Judgment.pdf/4",
+        "Page:Sample Judgment.pdf/9",
+        "Page:Sample Judgment.pdf/10",
+        "Page:Sample Judgment.pdf/11",
+    ]
+
+
+def test_fetch_document_data_orders_pages_handles_pagination_duplicates_and_missing(monkeypatch):
+    observed_calls = []
+    fetched_titles = []
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._payload
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, endpoint, params):
+            observed_calls.append(dict(params))
+            if params.get("prop") == "imageinfo":
+                return FakeResponse({
+                    "query": {
+                        "pages": {
+                            "1": {"imageinfo": [{"thumburl": "https://upload.wikimedia.org/preview.png"}]}
+                        }
+                    }
+                })
+            if params.get("apcontinue"):
+                return FakeResponse({
+                    "query": {
+                        "allpages": [
+                            {"title": "Page:Ordered Case.pdf/2"},
+                            {"title": "Page:Ordered Case.pdf/11"},
+                            {"title": "Page:Ordered Case.pdf/3"},
+                        ]
+                    }
+                })
+            return FakeResponse({
+                "query": {
+                    "allpages": [
+                        {"title": "Page:Ordered Case.pdf/1"},
+                        {"title": "Page:Ordered Case.pdf/10"},
+                        {"title": "Page:Ordered Case.pdf/3"},
+                        {"title": "Page:Ordered Case.pdf/9"},
+                        {"title": "Page:Unrelated Case.pdf/1"},
+                    ]
+                },
+                "continue": {"apcontinue": "Page:Ordered Case.pdf/2"},
+            })
+
+    async def fake_fetch_page_content(self, title):
+        fetched_titles.append(title)
+        if title.endswith("/9"):
+            return None
+        page_num = title.rsplit("/", 1)[1]
+        return {
+            "full_text": f"Page {page_num}",
+            "full_html": f"<p>Page {page_num}</p>",
+            "summary": f"Page {page_num}",
+        }
+
+    async def direct_retry(operation):
+        return await operation()
+
+    monkeypatch.setattr("services.wikisource_service.httpx.AsyncClient", FakeClient)
+    monkeypatch.setattr("services.wikisource_service.with_retries", direct_retry)
+    monkeypatch.setattr("services.wikisource_service.get_cached", lambda key: None)
+    monkeypatch.setattr("services.wikisource_service.set_cached", lambda key, value: value)
+    monkeypatch.setattr(WikisourceService, "_fetch_page_content", fake_fetch_page_content)
+
+    case = CaseResult(
+        case_id="Q999",
+        title="Ordered Case",
+        description="High Court case",
+        date="1959-01-01",
+        citation="HC-99",
+        court="High Court of Ghana",
+        judges=[Judge(name="Justice A")],
+        article_url="https://www.wikidata.org/wiki/Q999",
+        court_level="high",
+    )
+
+    result = asyncio.run(WikisourceService()._fetch_document_data(case, "Ordered_Case.pdf"))
+
+    allpages_calls = [call for call in observed_calls if call.get("list") == "allpages"]
+    assert len(allpages_calls) == 2
+    assert allpages_calls[0]["apnamespace"] == 104
+    assert allpages_calls[0]["apprefix"] == "Ordered Case.pdf/"
+    assert allpages_calls[1]["apcontinue"] == "Page:Ordered Case.pdf/2"
+    assert fetched_titles == [
+        "Page:Ordered Case.pdf/1",
+        "Page:Ordered Case.pdf/2",
+        "Page:Ordered Case.pdf/3",
+        "Page:Ordered Case.pdf/9",
+        "Page:Ordered Case.pdf/10",
+        "Page:Ordered Case.pdf/11",
+    ]
+    assert result["full_text"] == "Page 1\n\nPage 2\n\nPage 3\n\nPage 10\n\nPage 11"
+    assert result["full_html"] == "<p>Page 1</p><p>Page 2</p><p>Page 3</p><p>Page 10</p><p>Page 11</p>"
+    assert result["missing_pages"] == [4, 5, 6, 7, 8]
+    assert result["failed_pages"] == [9]
+
+
+def test_fetch_document_data_logs_gaps_and_does_not_cache_failed_pages(monkeypatch, caplog):
+    cached_calls = []
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._payload
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, endpoint, params):
+            if params.get("prop") == "imageinfo":
+                return FakeResponse({"query": {"pages": {}}})
+            return FakeResponse({
+                "query": {
+                    "allpages": [
+                        {"title": "Page:Gap Case.pdf/2"},
+                        {"title": "Page:Gap Case.pdf/4"},
+                    ]
+                }
+            })
+
+    async def direct_retry(operation):
+        return await operation()
+
+    attempts = {"page_2": 0}
+
+    async def flaky_fetch_page_content(self, title):
+        if title.endswith("/2"):
+            attempts["page_2"] += 1
+            if attempts["page_2"] == 1:
+                return None
+        page_num = title.rsplit("/", 1)[1]
+        return {
+            "full_text": f"Page {page_num}",
+            "full_html": f"<p>Page {page_num}</p>",
+            "summary": f"Page {page_num}",
+        }
+
+    def fake_set_cached(key, value):
+        cached_calls.append((key, value))
+        return value
+
+    monkeypatch.setattr("services.wikisource_service.httpx.AsyncClient", FakeClient)
+    monkeypatch.setattr("services.wikisource_service.with_retries", direct_retry)
+    monkeypatch.setattr("services.wikisource_service.get_cached", lambda key: None)
+    monkeypatch.setattr("services.wikisource_service.set_cached", fake_set_cached)
+    monkeypatch.setattr(WikisourceService, "_fetch_page_content", flaky_fetch_page_content)
+
+    case = CaseResult(
+        case_id="Q998",
+        title="Gap Case",
+        description="High Court case",
+        date="1959-01-01",
+        citation="HC-98",
+        court="High Court of Ghana",
+        judges=[Judge(name="Justice A")],
+        article_url="https://www.wikidata.org/wiki/Q998",
+        court_level="high",
+    )
+
+    caplog.set_level("WARNING", logger="services.wikisource_service")
+
+    first = asyncio.run(WikisourceService()._fetch_document_data(case, "Gap_Case.pdf"))
+    assert first["missing_pages"] == [1, 3]
+    assert first["failed_pages"] == [2]
+    assert first["full_text"] == "Page 4"
+    assert cached_calls == []
+    assert "Missing Wikisource page numbers for 'Gap_Case.pdf': [1, 3]" in caplog.text
+    assert "Failed or empty Wikisource pages for 'Gap_Case.pdf': [2]" in caplog.text
+
+    second = asyncio.run(WikisourceService()._fetch_document_data(case, "Gap_Case.pdf"))
+    assert second["missing_pages"] == [1, 3]
+    assert second["failed_pages"] == []
+    assert second["full_text"] == "Page 2\n\nPage 4"
+    assert len(cached_calls) == 1
+
+
+
+

@@ -23,7 +23,7 @@ class WikidataService:
         self.endpoint = settings.WIKIDATA_ENDPOINT
         self.timeout = settings.WIKIDATA_TIMEOUT
         self.headers = {
-            "User-Agent": "LegalDataApp/1.0 (your_email@example.com)",
+            "User-Agent": "WikiLegalAfrica/1.0 (https://wikilegalafrica.toolforge.org; contact: hello@wikilegal.africa)",
             "Accept": "application/sparql-results+json"
         }
 

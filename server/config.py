@@ -4,13 +4,13 @@ from functools import lru_cache
 
 class Settings(BaseSettings):
     # Server settings
-    PORT: int = 3000
+    PORT: int = 8000
     HOST: str = "0.0.0.0"
     DEBUG: bool = False
     ENVIRONMENT: str = "development"
 
     #URLs
-    BASE_URL: str = "http://localhost:3000"
+    BASE_URL: str = "http://127.0.0.1:8000"
     CORS_ORIGIN: str = "http://localhost:5176"
 
     #External APIs
