@@ -25,6 +25,8 @@ class CaseResult(BaseModel):
     commons_preview_url: Optional[str] = None
     full_text: Optional[str] = None
     full_html: Optional[str] = None
+    missing_pages: List[int] = Field(default_factory=list)
+    failed_pages: List[int] = Field(default_factory=list)
     opinion_summary: Optional[str] = None
     source: str = "Wikidata"
 

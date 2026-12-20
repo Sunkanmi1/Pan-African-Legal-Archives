@@ -70,6 +70,13 @@ function CaseView() {
           <article className="flex flex-col gap-5">
             <p className="text-[15px] leading-8 text-foreground">{caseDetail.description}</p>
 
+            {caseDetail.missingPages.length > 0 || caseDetail.failedPages.length > 0 ? (
+              <MissingPagesNotice
+                missingPages={caseDetail.missingPages}
+                failedPages={caseDetail.failedPages}
+              />
+            ) : null}
+
             {caseDetail.fullHtml ? (
               <RenderedDocument html={caseDetail.fullHtml} />
             ) : (
@@ -138,6 +145,43 @@ function CaseView() {
         </div>
       </div>
     </PageShell>
+  );
+}
+
+function MissingPagesNotice({
+  missingPages,
+  failedPages,
+}: {
+  missingPages: number[];
+  failedPages: number[];
+}) {
+  const formatPageLabel = (pages: number[]) =>
+    `${pages.length === 1 ? "Page" : "Pages"} ${pages.join(", ")} ${pages.length === 1 ? "is" : "are"}`;
+  const formatFailedLabel = (pages: number[]) =>
+    `${pages.length === 1 ? "Page" : "Pages"} ${pages.join(", ")}`;
+
+  return (
+    <div
+      role="alert"
+      className="rounded-md border border-gold/40 bg-gold-soft px-4 py-3 text-sm leading-relaxed text-foreground"
+    >
+      <p className="font-semibold">Incomplete judgment text</p>
+      {missingPages.length > 0 ? (
+        <p className="mt-1">
+          {formatPageLabel(missingPages)} not available on Wikisource and{" "}
+          {missingPages.length === 1 ? "is" : "are"} omitted from the text below.
+        </p>
+      ) : null}
+      {failedPages.length > 0 ? (
+        <p className="mt-1">
+          {formatFailedLabel(failedPages)} could not be loaded from Wikisource and{" "}
+          {failedPages.length === 1 ? "is" : "are"} omitted from the text below.
+        </p>
+      ) : null}
+      <p className="mt-1 text-muted-foreground">
+        Please refer to the original judgment scan or Wikisource for the complete record.
+      </p>
+    </div>
   );
 }
 
