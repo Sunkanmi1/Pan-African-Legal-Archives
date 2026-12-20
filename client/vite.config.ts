@@ -4,17 +4,13 @@ import tsconfigPaths from "vite-tsconfig-paths";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import tailwindcss from "@tailwindcss/vite";
 
-export default defineConfig(({ command }) => ({
+export default defineConfig({
   plugins: [tailwindcss(), tanstackStart(), react(), tsconfigPaths()],
   server: {
     port: 5176,
     strictPort: true,
   },
-  ...(command === "build"
-    ? {
-        ssr: {
-          noExternal: true,
-        },
-      }
-    : {}),
-}));
+  ssr: {
+    noExternal: true,
+  },
+});
