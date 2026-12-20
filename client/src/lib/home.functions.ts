@@ -175,7 +175,7 @@ export const getCaseOfTheDay = createServerFn({ method: "GET" }).handler(
         { label: "Jurisdiction", value: data.country || "Ghana" },
         { label: "Court", value: data.court },
         { label: "Decided", value: data.date },
-        { label: "Judges", value: data.judges.map((judge) => judge.name).join(", ") },
+        { label: "Judges", value: data.judges.map((judge) => judge.name).join(", ") || "Not listed" },
         { label: "Wikidata QID", value: data.case_id },
       ],
     };

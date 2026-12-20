@@ -242,7 +242,7 @@ function ResultCard({ result }: { result: SearchCase }) {
       <p className="mt-3 text-sm leading-relaxed text-foreground">{result.description}</p>
       <div className="mt-4 flex items-center justify-between gap-3">
         <span className="text-xs text-muted-foreground">
-          {result.judges.map((judge) => judge.name).join(", ")}
+          {result.judges.map((judge) => judge.name).join(", ") || "Judges not listed"}
         </span>
         <Link
           to="/cases/$caseId"

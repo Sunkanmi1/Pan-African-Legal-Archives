@@ -22,6 +22,16 @@ def test_has_judge_information(names, expected):
     assert has_judge_information([Judge(name=name) for name in names]) is expected
 
 
+def test_wikidata_case_without_judges_uses_empty_list():
+    binding = {
+        "item": {"value": "http://www.wikidata.org/entity/Q136433921"},
+        "itemLabel": {"value": "Odehe Vrs Mensah & 2 Ors"},
+    }
+    case = WikidataService().parse_wikidata_binding(binding, "ghana")
+    assert case is not None
+    assert case.judges == []
+
+
 def test_quality_counts_judgments_without_named_judges(monkeypatch):
     judge_lists = [
         [],
