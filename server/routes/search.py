@@ -2,6 +2,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Query
 import math
 from services.wikidata_service import WikidataService
+from services.judge_information import has_judge_information
 from services.wikisource_service import WikisourceService
 from services.popularity import case_popularity
 from models import SearchResponse
@@ -70,7 +71,7 @@ async def search_cases(
         if data_complete is not None:
             filtered_cases = [case for case in filtered_cases if all([
                 case.case_id, case.title, case.date != "Date not recorded",
-                case.citation != "Citation not available", case.judges,
+                case.citation != "Citation not available", has_judge_information(case.judges),
             ]) is data_complete]
 
         if user_query and filtered_cases:
