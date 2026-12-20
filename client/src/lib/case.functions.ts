@@ -124,10 +124,10 @@ function toCaseDetail(result: BackendCase, slug: string): CaseDetail {
     date: result.date,
     court: result.court,
     citation: result.citation,
-    bench: `${result.judges.length} Justices`,
-    leadJudgmentBy: result.judges[0]?.name
-      ? `Lead judgment by ${result.judges[0].name}.`
-      : fallbackCase.leadJudgmentBy,
+    bench: result.judges.length
+      ? `${result.judges.length} Justice${result.judges.length === 1 ? "" : "s"}`
+      : "Judges not listed",
+    leadJudgmentBy: "Lead judgment not recorded.",
     paragraphs: [summary],
     summary: [
       { label: "Court", value: result.court },

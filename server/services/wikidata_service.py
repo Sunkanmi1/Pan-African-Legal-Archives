@@ -265,7 +265,7 @@ class WikidataService:
                 date=formatted_date,
                 citation=citation,
                 court=binding.get("courtLabel", {}).get("value", "Court not specified"),
-                judges=judges_list if judges_list else [Judge(name="Judges unavailable")],
+                judges=judges_list,
                 article_url=binding.get("item", {}).get("value", ""),
                 country=country.capitalize().replace("_", " "),
                 court_level=court_level,

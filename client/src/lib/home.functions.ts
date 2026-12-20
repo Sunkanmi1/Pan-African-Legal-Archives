@@ -136,8 +136,7 @@ const fallbackTrending: TrendingCase[] = [
 ];
 
 async function fetchBackend<T>(path: string): Promise<T | null> {
-  const baseUrl =
-    process.env["BACKEND_API_URL"] ?? import.meta.env["VITE_API_BASE_URL"] ?? "/";
+  const baseUrl = process.env["BACKEND_API_URL"] ?? import.meta.env["VITE_API_BASE_URL"] ?? "/";
   if (!baseUrl) return null;
   try {
     const res = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, {
@@ -175,7 +174,10 @@ export const getCaseOfTheDay = createServerFn({ method: "GET" }).handler(
         { label: "Jurisdiction", value: data.country || "Ghana" },
         { label: "Court", value: data.court },
         { label: "Decided", value: data.date },
-        { label: "Judges", value: data.judges.map((judge) => judge.name).join(", ") },
+        {
+          label: "Judges",
+          value: data.judges.map((judge) => judge.name).join(", ") || "Not listed",
+        },
         { label: "Wikidata QID", value: data.case_id },
       ],
     };

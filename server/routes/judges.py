@@ -12,18 +12,16 @@ router = APIRouter()
 @router.get("/api/judges", response_model=list[JudgeProfile])
 async def get_judges(limit: int = Query(30, ge=1, le=100)):
     cases = await WikidataService().fetch_cases("ghana")
-    judges = {
-        judge.wikidata_id: judge
-        for case in cases
-        for judge in case.judges
-        if judge.name != "Judges unavailable" and judge.wikidata_id
-    }
-    counts = Counter(
-        judge.wikidata_id
-        for case in cases
-        for judge in case.judges
-        if judge.name != "Judges unavailable" and judge.wikidata_id
-    )
+    judges = {}
+    counts = Counter()
+    for case in cases:
+        case_judge_ids = set()
+        for judge in case.judges:
+            if not judge.wikidata_id:
+                continue
+            judges[judge.wikidata_id] = judge
+            case_judge_ids.add(judge.wikidata_id)
+        counts.update(case_judge_ids)
     top_judges = [judges[qid] for qid, _ in counts.most_common(limit)]
     profiles = await WikipediaService().enrich_judges([
         {"name": judge.name, "wikidata_id": judge.wikidata_id}
