@@ -414,7 +414,7 @@ def test_trending_uses_popularity_and_full_collection(monkeypatch):
     assert ranked.json()[0]["case_id"] == "Q2"
 
 
-def test_order_document_page_titles_sorts_numerically_and_deduplicates():
+def test_order_document_pages_sorts_numerically_and_deduplicates():
     raw_titles = [
         "Page:Sample Judgment.pdf/1",
         "Page:Sample Judgment.pdf/10",
@@ -431,16 +431,16 @@ def test_order_document_page_titles_sorts_numerically_and_deduplicates():
         "Sample Judgment.pdf/5",
     ]
 
-    ordered = WikisourceService._order_document_page_titles(raw_titles, "Sample_Judgment.pdf")
+    ordered = WikisourceService._order_document_pages(raw_titles, "Sample_Judgment.pdf")
 
     assert ordered == [
-        "Page:Sample Judgment.pdf/1",
-        "Page:Sample Judgment.pdf/2",
-        "Page:Sample Judgment.pdf/3",
-        "Page:Sample Judgment.pdf/4",
-        "Page:Sample Judgment.pdf/9",
-        "Page:Sample Judgment.pdf/10",
-        "Page:Sample Judgment.pdf/11",
+        (1, "Page:Sample Judgment.pdf/1"),
+        (2, "Page:Sample Judgment.pdf/2"),
+        (3, "Page:Sample Judgment.pdf/3"),
+        (4, "Page:Sample Judgment.pdf/4"),
+        (9, "Page:Sample Judgment.pdf/9"),
+        (10, "Page:Sample Judgment.pdf/10"),
+        (11, "Page:Sample Judgment.pdf/11"),
     ]
 
 
@@ -643,6 +643,46 @@ def test_fetch_document_data_logs_gaps_and_does_not_cache_failed_pages(monkeypat
     assert second["failed_pages"] == []
     assert second["full_text"] == "Page 2\n\nPage 4"
     assert len(cached_calls) == 1
+
+
+def test_case_detail_exposes_missing_and_failed_pages(monkeypatch):
+    case = CaseResult(
+        case_id="Q997",
+        title="Incomplete Case",
+        description="High Court case",
+        date="1959-01-01",
+        citation="HC-97",
+        court="High Court of Ghana",
+        judges=[Judge(name="Justice A")],
+        article_url="https://www.wikidata.org/wiki/Q997",
+        court_level="high",
+        commons_file_url="https://commons.wikimedia.org/wiki/File:Incomplete_Case.pdf",
+    )
+
+    async def fake_fetch_cases(self, country):
+        return [case]
+
+    async def fake_fetch_document_data(self, target_case, file_name):
+        return {
+            "url": "https://en.wikisource.org/wiki/Index:Incomplete_Case.pdf",
+            "full_text": "Page 1\n\nPage 3",
+            "full_html": "<p>Page 1</p><p>Page 3</p>",
+            "summary": "Page 1",
+            "preview_url": None,
+            "missing_pages": [2],
+            "failed_pages": [4],
+        }
+
+    monkeypatch.setattr(WikidataService, "fetch_cases", fake_fetch_cases)
+    monkeypatch.setattr(WikisourceService, "_fetch_document_data", fake_fetch_document_data)
+
+    response = client.get("/api/cases/Q997")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["missing_pages"] == [2]
+    assert body["failed_pages"] == [4]
+    assert body["full_text"] == "Page 1\n\nPage 3"
 
 
 

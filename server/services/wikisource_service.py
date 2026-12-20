@@ -119,11 +119,6 @@ class WikisourceService:
             pages_by_number.setdefault(page_number, title.replace("_", " ").strip())
         return sorted(pages_by_number.items(), key=lambda item: item[0])
 
-    @classmethod
-    def _order_document_page_titles(cls, titles: List[str], file_name: str) -> List[str]:
-        """Return deduplicated document page titles sorted in numerical order."""
-        return [title for _, title in cls._order_document_pages(titles, file_name)]
-
     def _build_search_query(self, case: CaseResult) -> str:
         parts = []
         if case.title and case.title.strip():
@@ -158,6 +153,8 @@ class WikisourceService:
                 case.wikisource_url = wikisource_data.get("url")
                 case.full_text = wikisource_data.get("full_text")
                 case.full_html = wikisource_data.get("full_html")
+                case.missing_pages = wikisource_data.get("missing_pages", [])
+                case.failed_pages = wikisource_data.get("failed_pages", [])
                 case.opinion_summary = wikisource_data.get("summary")
                 case.commons_preview_url = wikisource_data.get("preview_url")
             return case
