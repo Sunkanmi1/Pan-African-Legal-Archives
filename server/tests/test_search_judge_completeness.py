@@ -20,7 +20,7 @@ def test_search_completeness_excludes_missing_judges(monkeypatch):
 
     cases = [
         make_case("Q1", [Judge(name="Ama Mensah")]),
-        make_case("Q2", [Judge(name="Judges unavailable")]),
+        make_case("Q2", []),
         make_case("Q3", []),
     ]
 

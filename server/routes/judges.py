@@ -17,7 +17,7 @@ async def get_judges(limit: int = Query(30, ge=1, le=100)):
     for case in cases:
         case_judge_ids = set()
         for judge in case.judges:
-            if not judge.wikidata_id or not judge.name.strip() or judge.name.strip().casefold() == "judges unavailable":
+            if not judge.wikidata_id:
                 continue
             judges[judge.wikidata_id] = judge
             case_judge_ids.add(judge.wikidata_id)

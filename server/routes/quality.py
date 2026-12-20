@@ -4,7 +4,6 @@ from fastapi import APIRouter
 
 from models import QualityResponse
 from services.wikidata_service import WikidataService
-from services.judge_information import has_judge_information
 
 router = APIRouter()
 
@@ -19,6 +18,6 @@ async def get_quality_report():
         duplicate_case_ids=[case_id for case_id, count in counts.items() if count > 1],
         missing_dates=sum(case.date == "Date not recorded" for case in cases),
         missing_citations=sum(case.citation == "Citation not available" for case in cases),
-        missing_judges=sum(not has_judge_information(case.judges) for case in cases),
+        missing_judges=sum(not case.judges for case in cases),
         invalid_qids=sum(not case.case_id.startswith("Q") for case in cases),
     )

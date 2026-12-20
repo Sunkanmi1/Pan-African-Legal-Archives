@@ -1,25 +1,8 @@
-import pytest
-
 from fastapi.testclient import TestClient
 
 from main import app
 from models import CaseResult, Judge
-from services.judge_information import has_judge_information
 from services.wikidata_service import WikidataService
-
-
-@pytest.mark.parametrize(
-    ("names", "expected"),
-    [
-        ([], False),
-        (["Judges unavailable"], False),
-        (["  JUDGES UNAVAILABLE  ", "  "], False),
-        (["Ama Mensah"], True),
-        (["Judges unavailable", "Ama Mensah"], True),
-    ],
-)
-def test_has_judge_information(names, expected):
-    assert has_judge_information([Judge(name=name) for name in names]) is expected
 
 
 def test_wikidata_case_without_judges_uses_empty_list():
@@ -35,9 +18,7 @@ def test_wikidata_case_without_judges_uses_empty_list():
 def test_quality_counts_judgments_without_named_judges(monkeypatch):
     judge_lists = [
         [],
-        [Judge(name="Judges unavailable")],
-        [Judge(name="  ")],
-        [Judge(name="Judges unavailable"), Judge(name="Ama Mensah")],
+        [Judge(name="Ama Mensah")],
     ]
     cases = [
         CaseResult(
@@ -61,4 +42,4 @@ def test_quality_counts_judgments_without_named_judges(monkeypatch):
         response = client.get("/api/quality")
 
     assert response.status_code == 200
-    assert response.json()["missing_judges"] == 3
+    assert response.json()["missing_judges"] == 1
