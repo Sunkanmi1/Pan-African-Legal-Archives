@@ -85,6 +85,40 @@ class WikisourceService:
             return path.split("/Special:FilePath/", 1)[1]
         return ""
 
+    @staticmethod
+    def _normalize_mediawiki_name(value: str) -> str:
+        normalized = value.replace("_", " ").strip()
+        return normalized[:1].upper() + normalized[1:] if normalized else ""
+
+    @classmethod
+    def _extract_page_number(cls, title: str, file_name: str) -> Optional[int]:
+        if not title or not file_name:
+            return None
+        normalized_title = title.replace("_", " ").strip()
+        normalized_file = cls._normalize_mediawiki_name(file_name)
+        if not normalized_title.startswith("Page:"):
+            return None
+        body = cls._normalize_mediawiki_name(normalized_title[len("Page:"):])
+        file_prefix = f"{normalized_file}/"
+        if not body.startswith(file_prefix):
+            return None
+        suffix = body[len(file_prefix):]
+        if not re.fullmatch(r"[0-9]+", suffix):
+            return None
+        page_number = int(suffix)
+        return page_number if page_number >= 1 else None
+
+    @classmethod
+    def _order_document_pages(cls, titles: List[str], file_name: str) -> List[tuple[int, str]]:
+        """Filter to matching document pages, deduplicate by page number, and sort numerically."""
+        pages_by_number: dict[int, str] = {}
+        for title in titles:
+            page_number = cls._extract_page_number(title, file_name)
+            if page_number is None:
+                continue
+            pages_by_number.setdefault(page_number, title.replace("_", " ").strip())
+        return sorted(pages_by_number.items(), key=lambda item: item[0])
+
     def _build_search_query(self, case: CaseResult) -> str:
         parts = []
         if case.title and case.title.strip():
@@ -119,6 +153,8 @@ class WikisourceService:
                 case.wikisource_url = wikisource_data.get("url")
                 case.full_text = wikisource_data.get("full_text")
                 case.full_html = wikisource_data.get("full_html")
+                case.missing_pages = wikisource_data.get("missing_pages", [])
+                case.failed_pages = wikisource_data.get("failed_pages", [])
                 case.opinion_summary = wikisource_data.get("summary")
                 case.commons_preview_url = wikisource_data.get("preview_url")
             return case
@@ -196,30 +232,70 @@ class WikisourceService:
                     preview_url = image_info[0].get("thumburl")
                     break
 
-            search_data = await with_retries(lambda: request({
-                "action": "query",
-                "list": "search",
-                "srsearch": file_name.rsplit(".", 1)[0],
-                "srnamespace": 104,
-                "format": "json",
-                "srlimit": 50,
-            }, self.api_endpoint))
-            page_titles = [
-                item.get("title")
-                for item in search_data.get("query", {}).get("search", [])
-                if item.get("title", "").startswith("Page:")
-            ]
-            if not page_titles and not preview_url:
+            normalized_file_name = self._normalize_mediawiki_name(file_name)
+            raw_titles: List[str] = []
+            apcontinue: Optional[str] = None
+            seen_continues: set[str] = set()
+            while True:
+                params = {
+                    "action": "query",
+                    "list": "allpages",
+                    "apprefix": f"{normalized_file_name}/",
+                    "apnamespace": 104,
+                    "aplimit": 500,
+                    "format": "json",
+                }
+                if apcontinue:
+                    params["apcontinue"] = apcontinue
+                pages_data = await with_retries(lambda p=params: request(p, self.api_endpoint))
+                raw_titles.extend(
+                    item.get("title", "")
+                    for item in pages_data.get("query", {}).get("allpages", [])
+                )
+                next_continue = pages_data.get("continue", {}).get("apcontinue")
+                if not next_continue or next_continue in seen_continues:
+                    break
+                seen_continues.add(next_continue)
+                apcontinue = next_continue
+
+            ordered_pages = self._order_document_pages(raw_titles, normalized_file_name)
+            if not ordered_pages and not preview_url:
                 return None
+
+            found_numbers = {page_number for page_number, _ in ordered_pages}
+            missing_pages = (
+                sorted(set(range(1, ordered_pages[-1][0] + 1)) - found_numbers)
+                if ordered_pages
+                else []
+            )
+            if missing_pages:
+                logger.warning(
+                    "Missing Wikisource page numbers for '%s': %s",
+                    file_name,
+                    missing_pages,
+                )
 
             texts = []
             html_fragments = []
-            for title in page_titles:
+            failed_pages: List[int] = []
+            for page_number, title in ordered_pages:
                 page_content = await self._fetch_page_content(title)
-                if page_content and page_content.get("full_text"):
-                    texts.append(page_content["full_text"])
-                if page_content and page_content.get("full_html"):
-                    html_fragments.append(page_content["full_html"])
+                page_text = page_content.get("full_text") if page_content else None
+                page_html = page_content.get("full_html") if page_content else None
+                if not page_text and not page_html:
+                    failed_pages.append(page_number)
+                    continue
+                if page_text:
+                    texts.append(page_text)
+                if page_html:
+                    html_fragments.append(page_html)
+
+            if failed_pages:
+                logger.warning(
+                    "Failed or empty Wikisource pages for '%s': %s",
+                    file_name,
+                    failed_pages,
+                )
 
             full_text = "\n\n".join(texts) or None
             full_html = "".join(html_fragments) or None
@@ -229,7 +305,11 @@ class WikisourceService:
                 "full_html": full_html,
                 "summary": ((full_text[:500] + "...") if full_text and len(full_text) > 500 else full_text),
                 "preview_url": preview_url,
+                "missing_pages": missing_pages,
+                "failed_pages": failed_pages,
             }
+            if failed_pages:
+                return result
             return set_cached(cache_key, result)
         except Exception as e:
             logger.warning("Error loading document data for '%s': %s", file_name, e)

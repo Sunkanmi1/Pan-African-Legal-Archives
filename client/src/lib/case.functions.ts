@@ -34,6 +34,8 @@ interface BackendCase {
   commons_preview_url?: string | null;
   full_text?: string | null;
   full_html?: string | null;
+  missing_pages?: number[];
+  failed_pages?: number[];
   opinion_summary?: string;
 }
 
@@ -156,6 +158,8 @@ export interface CaseRecord {
   commonsPreviewUrl?: string | null;
   fullText?: string | null;
   fullHtml?: string | null;
+  missingPages: number[];
+  failedPages: number[];
   summary: { label: string; value: string }[];
 }
 
@@ -197,6 +201,8 @@ export const getCaseById = createServerFn({ method: "GET" })
       commonsPreviewUrl: result.commons_preview_url,
       fullText: result.full_text,
       fullHtml: result.full_html,
+      missingPages: result.missing_pages ?? [],
+      failedPages: result.failed_pages ?? [],
       summary: [
         { label: "Court", value: result.court },
         { label: "Citation", value: result.citation },
